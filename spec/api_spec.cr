@@ -52,6 +52,19 @@ it "releases native ownership when the Crystal wrapper is collected" do
   MetalSpecBlocks.destructions.should eq(before + 1)
 end
 
+it "holds repeated resources once until the recording owner closes" do
+  owner = Metal::Object.from_native(MetalSpecBlocks.lifetime_object, owned: true) || raise "missing owner"
+  resource = Metal::Object.from_native(MetalSpecBlocks.lifetime_object, owned: true) || raise "missing resource"
+  before = MetalSpecBlocks.destructions
+  owner.retain_native(owner)
+  3.times { owner.retain_native(resource) }
+  resource.close
+  MetalSpecBlocks.destructions.should eq(before)
+  owner.close
+  owner.close
+  MetalSpecBlocks.destructions.should eq(before + 2)
+end
+
 it "releases an owned native reference exactly once when finalized" do
   Metal.autoreleasepool do
     object = Metal::TextureDescriptor.new

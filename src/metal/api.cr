@@ -25,10 +25,19 @@ module Metal
     property recording_owner : Object?
 
     # :nodoc:
+    @retained_handles : Set(UInt64)? = nil
+
+    # :nodoc:
     def retain_native(resource : Object?)
       return unless resource
-      return if resource.handle == handle
-      LibMetal.set_associated_object(to_unsafe, resource.to_unsafe, resource.to_unsafe, 1_u64)
+      target = resource.to_unsafe
+      return if target == handle
+      owner = to_unsafe
+      # Invert the address so the conservative GC does not keep native
+      # resources alive by treating a cache key as a pointer.
+      retained = @retained_handles ||= Set(UInt64).new
+      return unless retained.add?(~target.address)
+      LibMetal.set_associated_object(owner, target, target, 1_u64)
     ensure
       Metal.keep_alive({self, resource})
     end
@@ -57,6 +66,9 @@ module Metal
 
     def close
       return if @closed
+      @retained_handles.try(&.clear)
+      @retained_handles = nil
+      @recording_owner = nil
       LibMetal.release(handle) if @owned
       @closed = true
     end
